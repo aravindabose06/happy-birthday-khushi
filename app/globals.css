@@ -1,0 +1,16 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #000;
+  color: #f6eee0;
+  overflow: hidden;
+  /* Stop the page bouncing or refreshing when someone taps and drags on a phone. */
+  overscroll-behavior: none;
+}
