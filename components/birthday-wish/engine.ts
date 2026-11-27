@@ -168,6 +168,8 @@ export function createWishEngine(fx: HTMLCanvasElement, sign: HTMLCanvasElement,
   let vortex: {
     t0: number; dur: number; x0: number; x1: number; y: number; R: number; spin: number;
     x: number; y2: number; acc: number; done: boolean;
+    /** Where the light brush last landed, and the path length left over from it. */
+    bx: number; by: number; bacc: number;
   } | null = null;
   const SOFT = 2.6;
   const WARM: RGB = { r: 255, g: 214, b: 168 };
@@ -571,13 +573,18 @@ export function createWishEngine(fx: HTMLCanvasElement, sign: HTMLCanvasElement,
       flyFade = time;
       const h = box.height;
       const R0 = h * 0.32;
+      const t0 = time + 0.6;
+      const spin = (Math.random() < 0.5 ? -1 : 1) * 5.2;
+      const x0 = W / 2 - nameW / 2 - R0;
+      const yc = (box.top + box.bottom) / 2;
       vortex = {
-        t0: time + 0.6, dur: clamp(nameW / (210 * s), 3.2, 5),
-        x0: W / 2 - nameW / 2 - R0, x1: W / 2 + nameW / 2 + R0,
-        y: (box.top + box.bottom) / 2, R: R0, spin: (Math.random() < 0.5 ? -1 : 1) * 5.2,
+        t0, dur: clamp(nameW / (210 * s), 3.2, 5),
+        x0, x1: W / 2 + nameW / 2 + R0,
+        y: yc, R: R0, spin,
         x: 0, y2: 0, acc: 0, done: false,
+        bx: x0 + Math.cos(t0 * spin) * R0, by: yc + Math.sin(t0 * spin) * R0 * 0.85, bacc: 0,
       };
-      formEnd = vortex.t0;
+      formEnd = t0;
       return;
     }
     if (mode === 'soft') {
@@ -652,7 +659,8 @@ export function createWishEngine(fx: HTMLCanvasElement, sign: HTMLCanvasElement,
         const lt = clamp(t, 0, 1);
         const e = 0.5 * (easeInOut(lt) + lt);
         const ang = time * v.spin;
-        v.x = lerp(v.x0, v.x1, e) + Math.cos(ang) * v.R;
+        const front = lerp(v.x0, v.x1, e); // how far along the name the vortex has travelled
+        v.x = front + Math.cos(ang) * v.R;
         v.y2 = v.y + Math.sin(ang) * v.R * 0.85;
         const mc = mask.getContext('2d')!;
         if (t < 1) {
@@ -671,19 +679,43 @@ export function createWishEngine(fx: HTMLCanvasElement, sign: HTMLCanvasElement,
               fol: true,
             });
           }
-          // Soft light brush at the vortex centre.
+          // Soft light brush, stamped every few pixels ALONG the loop rather than once
+          // per frame. Per frame, the brush lays down the same light however fast the
+          // vortex is moving, so the ease — which crosses the middle of the name about
+          // four times faster than the ends — left a dark gap over the middle letters
+          // (and a display's refresh rate changed how dark it was).
           const br = box.height * 0.62;
-          const grad = mc.createRadialGradient(v.x, v.y2, 0, v.x, v.y2, br);
-          grad.addColorStop(0, 'rgba(255,255,255,0.22)');
-          grad.addColorStop(1, 'rgba(255,255,255,0)');
-          mc.fillStyle = grad;
-          mc.beginPath();
-          mc.arc(v.x, v.y2, br, 0, TAU);
-          mc.fill();
+          const step = 6 * s;
+          const seg = Math.hypot(v.x - v.bx, v.y2 - v.by);
+          if (seg > 0) {
+            v.bacc += seg;
+            while (v.bacc >= step) {
+              v.bacc -= step;
+              const at = 1 - v.bacc / seg; // how far along this frame's move the stamp sits
+              const sx = lerp(v.bx, v.x, at), sy = lerp(v.by, v.y2, at);
+              const grad = mc.createRadialGradient(sx, sy, 0, sx, sy, br);
+              grad.addColorStop(0, 'rgba(255,255,255,0.22)');
+              grad.addColorStop(1, 'rgba(255,255,255,0)');
+              mc.fillStyle = grad;
+              mc.beginPath();
+              mc.arc(sx, sy, br, 0, TAU);
+              mc.fill();
+            }
+            v.bx = v.x; v.by = v.y2;
+          }
+          // A feathered edge trails the travel, so the letters the vortex has already
+          // gone past are fully lit instead of waiting for the loops to find them.
+          const feather = br * 1.6;
+          const lit = 1 - Math.pow(0.5, dt / 0.25); // same pace on any refresh rate
+          const wipe = mc.createLinearGradient(front - feather, 0, front, 0);
+          wipe.addColorStop(0, `rgba(255,255,255,${lit.toFixed(3)})`);
+          wipe.addColorStop(1, 'rgba(255,255,255,0)');
+          mc.fillStyle = wipe;
+          mc.fillRect(0, box.top - br, W, box.height + br * 2);
         } else {
           // Settle: fill in whatever the loops missed, then let go of the strands.
           if (!v.done) { v.done = true; for (const p of swirls) p.fol = false; }
-          mc.fillStyle = 'rgba(255,255,255,0.07)';
+          mc.fillStyle = `rgba(255,255,255,${(1 - Math.pow(0.5, dt / 0.16)).toFixed(3)})`;
           mc.fillRect(0, 0, W, H);
           if (t > 1 + 0.9 / v.dur) {
             mc.fillStyle = '#fff';

@@ -1,15 +1,25 @@
 # A birthday wish
 
 A black screen. Each tap makes a swirl of colour. On the last tap, a swirl travels across
-the name from left to right, and the name (in gold script), the greeting and the message appear behind it.
+the name from left to right, and the name (in gold), the greeting and the message appear behind it.
 
 ## 1. Make it yours
 
-Open `app/page.tsx` and edit:
+The name lives in `.env`:
+
+```bash
+BIRTHDAY_NAME="Their name"
+```
+
+`npm run dev` picks up a change as soon as you save it (restart it if it does not). A page that is
+already online is built ahead of time, so it needs a redeploy. Leave the value empty or delete the
+line and the page falls back to `[Person name]`.
+
+Everything else is in `app/page.tsx`:
 
 ```ts
 const WISH = {
-  name: '[Person name]',
+  name: process.env.BIRTHDAY_NAME?.trim() || '[Person name]',
   greeting: 'Wish you a very happy birthday',
   message: 'May the year ahead bring you good news, new opportunities, and joy :)',
   taps: 7, // taps before the name appears
@@ -59,6 +69,10 @@ Open http://localhost:3000 and tap around. Changes to `app/page.tsx` show up as 
    click **Deploy**. Vercel detects Next.js by itself; no settings need changing.
 4. In about a minute you get a link like `your-repo.vercel.app`. Every later `git push` updates it.
 
+`.env` is not committed (it is in `.gitignore`), so the name does not travel with the push. In the
+Vercel project, go to **Settings → Environment Variables**, add `BIRTHDAY_NAME` with the name as its
+value, and redeploy. `.env.example` in this folder is the committed reminder of what to set.
+
 ### Option B: straight from your computer
 
 ```bash
@@ -76,7 +90,8 @@ In the Vercel project, go to **Settings → Domains**. You can rename the free
 
 | File | What it is |
 | --- | --- |
-| `app/page.tsx` | The name, greeting, message and number of taps |
+| `.env` | The name (not committed; copy `.env.example` to start one) |
+| `app/page.tsx` | Where the name is read, plus the greeting, message and number of taps |
 | `components/birthday-wish/BirthdayWish.tsx` | The page: canvases, text, hints, "Light it again" |
 | `components/birthday-wish/engine.ts` | The animation engine (no dependencies) |
 | `components/birthday-wish/birthday-wish.module.css` | Layout and the left-to-right text reveal |
